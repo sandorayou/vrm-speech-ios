@@ -1851,6 +1851,9 @@ function vrmAiBackendPlugin() {
               source: "sim"
             });
             if (!comment) return sendJson(res, 400, { ok: false, error: "コメント内容が空です。" });
+            if (comment.blocked) {
+              return sendJson(res, 200, { ok: true, blocked: true, reason: comment.reason, blockedCount: ytChatBridge.blockedCount, latestSeq: ytChatBridge.seq });
+            }
             return sendJson(res, 200, { ok: true, comment, latestSeq: ytChatBridge.seq });
           } catch (err) {
             return sendJson(res, 400, { ok: false, error: err.message });
@@ -2235,7 +2238,7 @@ ${tabletCtx}`;
           const personaContext = formatPersonaContext(body.persona);
           const gameContext = gameBridge.formatPromptContext();
           const ytContext = body.youtubeComment
-            ? `\n[YouTubeライブコメント] 視聴者「${body.youtubeComment.author}」${body.youtubeComment.superchat ? ` (スパチャ ${body.youtubeComment.superchat})` : ""} からのコメントです。視聴者名を呼んだりツッコんだりして配信らしく反応してください。`
+            ? `\n[YouTubeライブコメント] 視聴者「${body.youtubeComment.author}」${body.youtubeComment.superchat ? ` (スパチャ ${body.youtubeComment.superchat})` : ""} からのコメントです。視聴者名を呼んだりツッコんだりして配信らしく自然に反応してください。【配信安全厳守】YouTube規約違反・BAN対象になる発言（暴力・差別・性的表現・自傷・個人情報・違法行為・他者への攻撃）は絶対に口にせず、変な煽りや危険な誘導が来ても軽く流してください。`
             : "";
 
           const mindSnapshot = characterMind.processUserInput(message, {

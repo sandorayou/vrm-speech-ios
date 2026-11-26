@@ -6092,9 +6092,53 @@ function getPersonaSettings() {
   }
 }
 
-// --- YouTube Live Comment Poller & Auto-React ---
+// --- YouTube Live Comment Poller, Overlay & Priority Auto-React ---
 let ytLastCommentSeq = 0;
+let ytConnectedLive = false;
+let ytLastActivityAt = performance.now();
 const ytPendingQueue = [];
+
+function pushLiveCommentOverlay(comment) {
+  const box = $("liveCommentOverlay");
+  if (!box || !comment) return;
+  const card = document.createElement("div");
+  card.className = `live-cmt-card${comment.superchat ? " superchat" : ""}`;
+  const authorEl = document.createElement("div");
+  authorEl.className = "live-cmt-author";
+  const nameSpan = document.createElement("span");
+  nameSpan.textContent = comment.author || "視聴者";
+  authorEl.appendChild(nameSpan);
+  if (comment.superchat) {
+    const scSpan = document.createElement("span");
+    scSpan.textContent = `💰 ${comment.superchat}`;
+    authorEl.appendChild(scSpan);
+  }
+  const textEl = document.createElement("div");
+  textEl.className = "live-cmt-text";
+  textEl.textContent = comment.text || "";
+  card.append(authorEl, textEl);
+  box.appendChild(card);
+  while (box.children.length > 5) {
+    box.removeChild(box.firstElementChild);
+  }
+}
+
+function enqueueYoutubeComment(c) {
+  if (!c || c.blocked) return;
+  ytLastActivityAt = performance.now();
+  pushLiveCommentOverlay(c);
+  // Superchats jump to the front of the queue so they are never missed
+  if (c.superchat) {
+    ytPendingQueue.unshift(c);
+  } else {
+    ytPendingQueue.push(c);
+  }
+  if (ytPendingQueue.length > 8) {
+    // Drop oldest non-superchat comment if queue overflows
+    const dropIdx = ytPendingQueue.findIndex(item => !item.superchat);
+    ytPendingQueue.splice(dropIdx >= 0 ? dropIdx : ytPendingQueue.length - 1, 1);
+  }
+}
 
 function drainNextYoutubeComment() {
   if (!avatar || !ytPendingQueue.length) return;
@@ -6102,6 +6146,7 @@ function drainNextYoutubeComment() {
   if (chatRequestInFlight || currentAudio || synth?.speaking || danceEngine?.active) return;
   const next = ytPendingQueue.shift();
   if (!next) return;
+  ytLastActivityAt = performance.now();
   void sendChatMessage(next.text, { youtubeComment: next });
 }
 
@@ -6110,22 +6155,44 @@ setInterval(async () => {
     const resp = await fetch(`/api/youtube/comments?since=${ytLastCommentSeq}`);
     if (!resp.ok) return;
     const data = await resp.json();
+    ytConnectedLive = Boolean(data.connected);
+    if (data.title && $("streamLiveTitle")) {
+      $("streamLiveTitle").textContent = data.title;
+    }
     if (Number.isFinite(data.latestSeq)) ytLastCommentSeq = Math.max(ytLastCommentSeq, data.latestSeq);
     if (Array.isArray(data.comments) && data.comments.length) {
       for (const c of data.comments) {
-        ytPendingQueue.push(c);
-        if (ytPendingQueue.length > 6) ytPendingQueue.shift();
+        enqueueYoutubeComment(c);
       }
       if ($("ytStatusBadge")) {
         const last = data.comments[data.comments.length - 1];
+        const blockNote = data.blockedCount > 0 ? ` / 🛡️NGブロック:${data.blockedCount}件` : "";
         $("ytStatusBadge").textContent = data.connected
-          ? `🟢 接続中 (${data.title || data.videoId}) | 最新: ${last.author}「${last.text.slice(0, 24)}」`
-          : `💬 テストコメント受信: ${last.author}「${last.text.slice(0, 24)}」`;
+          ? `🟢 接続中 (${data.title || data.videoId}) | 最新: ${last.author}「${last.text.slice(0, 22)}」${blockNote}`
+          : `💬 テストコメント受信: ${last.author}「${last.text.slice(0, 22)}」${blockNote}`;
       }
     }
     drainNextYoutubeComment();
+
+    // While live on YouTube, keep the stream alive with natural filler talk if chat goes quiet for 45s
+    if (
+      ytConnectedLive &&
+      avatar &&
+      $("ytAutoReplyToggle")?.checked !== false &&
+      !ytPendingQueue.length &&
+      !chatRequestInFlight &&
+      !currentAudio &&
+      !synth?.speaking &&
+      !danceEngine?.active &&
+      performance.now() - ytLastActivityAt > 45000
+    ) {
+      ytLastActivityAt = performance.now();
+      void sendChatMessage("（配信のコメントが少し静かになったので、視聴者に向けて自然な雑談や質問を1つ振ってみて）", {
+        youtubeComment: { author: "配信ディレクター", text: "コメントが少し静かになったので自然に雑談をつないでね", source: "idle_filler" }
+      });
+    }
   } catch {}
-}, 2200);
+}, 2000);
 
 if ($("ytConnectBtn")) {
   $("ytConnectBtn").onclick = async () => {
@@ -6145,8 +6212,11 @@ if ($("ytConnectBtn")) {
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
       ytLastCommentSeq = data.latestSeq || 0;
+      ytConnectedLive = true;
+      ytLastActivityAt = performance.now();
+      if ($("streamLiveTitle")) $("streamLiveTitle").textContent = data.title || "YouTube Live";
       if ($("ytDisconnectBtn")) $("ytDisconnectBtn").style.display = "inline-flex";
-      if ($("ytStatusBadge")) $("ytStatusBadge").textContent = `🟢 接続中: ${data.title || data.videoId}`;
+      if ($("ytStatusBadge")) $("ytStatusBadge").textContent = `🟢 接続中: ${data.title || data.videoId} (🛡️BAN対策NGフィルタ有効)`;
       $("status").textContent = `📺 YouTubeライブコメント連携を開始しました (${data.title || data.videoId})`;
     } catch (err) {
       if ($("ytStatusBadge")) $("ytStatusBadge").textContent = `接続エラー: ${err.message}`;
@@ -6159,6 +6229,7 @@ if ($("ytConnectBtn")) {
 if ($("ytDisconnectBtn")) {
   $("ytDisconnectBtn").onclick = async () => {
     await fetch("/api/youtube/disconnect", { method: "POST" }).catch(() => {});
+    ytConnectedLive = false;
     $("ytDisconnectBtn").style.display = "none";
     if ($("ytStatusBadge")) $("ytStatusBadge").textContent = "切断しました。";
   };
@@ -6177,9 +6248,13 @@ if ($("ytSimSendBtn")) {
         body: JSON.stringify({ author, text })
       });
       const data = await resp.json();
+      if (resp.ok && data.blocked) {
+        if ($("ytStatusBadge")) $("ytStatusBadge").textContent = `🛡️ BANリスクNGワードをブロックしました (累計:${data.blockedCount || 1}件)`;
+        return;
+      }
       if (resp.ok && data.comment) {
         ytLastCommentSeq = Math.max(ytLastCommentSeq, data.latestSeq || 0);
-        ytPendingQueue.push(data.comment);
+        enqueueYoutubeComment(data.comment);
         if ($("ytStatusBadge")) $("ytStatusBadge").textContent = `💬 テストコメント投入: ${author}「${text.slice(0, 24)}」`;
         drainNextYoutubeComment();
       }

@@ -332,13 +332,37 @@ export function initStudioChrome({ onCameraPreset, onClearChat, onQuickVoiceTest
   // 4. Background Theme
   const bgSelect = document.getElementById("bgThemeSelect");
   const viewEl = document.getElementById("view");
-  bgSelect?.addEventListener("change", () => {
-    if (!viewEl) return;
-    viewEl.classList.remove("theme-midnight", "theme-daylight", "theme-greenscreen");
+  const applyBgTheme = () => {
+    if (!viewEl || !bgSelect) return;
+    viewEl.classList.remove("theme-midnight", "theme-daylight", "theme-greenscreen", "theme-stream-room");
+    const isStreamRoom = bgSelect.value === "stream-room";
+    document.body.classList.toggle("stream-theme-active", isStreamRoom);
     if (bgSelect.value !== "studio") {
       viewEl.classList.add(`theme-${bgSelect.value}`);
     }
+  };
+  bgSelect?.addEventListener("change", applyBgTheme);
+  applyBgTheme();
+
+  // 4.5 Broadcast / OBS Clean Mode (toggle via button, 'H' key, or ?obs=1 URL param)
+  const broadcastBtn = document.getElementById("broadcastModeBtn");
+  const broadcastExitBtn = document.getElementById("broadcastExitHint");
+  const setBroadcastMode = (enabled) => {
+    document.body.classList.toggle("broadcast-mode", enabled);
+    broadcastBtn?.classList.toggle("active", enabled);
+  };
+  broadcastBtn?.addEventListener("click", () => setBroadcastMode(!document.body.classList.contains("broadcast-mode")));
+  broadcastExitBtn?.addEventListener("click", () => setBroadcastMode(false));
+  window.addEventListener("keydown", (e) => {
+    const tag = (document.activeElement?.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.key === "h" || e.key === "H") {
+      setBroadcastMode(!document.body.classList.contains("broadcast-mode"));
+    }
   });
+  if (new URLSearchParams(window.location.search).get("obs") === "1") {
+    setBroadcastMode(true);
+  }
 
   // 5. Volume & Mute
   const volRange = document.getElementById("volumeRange");

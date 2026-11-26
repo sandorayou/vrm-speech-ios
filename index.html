@@ -50,7 +50,135 @@
     #view.theme-midnight { background: radial-gradient(circle at 50% 30%, #1d1a3b 0%, #0d0e22 60%, #05060f 100%); }
     #view.theme-daylight { background: radial-gradient(circle at 50% 25%, #e8f1fb 0%, #c6d7eb 65%, #9fb6d1 100%); }
     #view.theme-greenscreen { background: #00b140; }
+    #view.theme-stream-room {
+      background:
+        radial-gradient(circle at 18% 22%, rgba(255, 78, 168, 0.24) 0%, transparent 42%),
+        radial-gradient(circle at 84% 26%, rgba(72, 219, 251, 0.24) 0%, transparent 44%),
+        radial-gradient(circle at 50% 82%, rgba(123, 240, 204, 0.14) 0%, transparent 50%),
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 64px),
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 1px, transparent 1px 64px),
+        linear-gradient(155deg, #12172b 0%, #1a1333 48%, #0e1a2c 100%);
+    }
     #view canvas { display: block; width: 100%; height: 100%; }
+
+    /* Broadcast / OBS Clean Mode (hides controls, keeps avatar + caption + live comment overlay) */
+    body.broadcast-mode .top-bar,
+    body.broadcast-mode #chatLogCard,
+    body.broadcast-mode .chat-dock {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-8px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    body.broadcast-mode .bottom-hud {
+      bottom: 24px;
+    }
+    #streamOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 12;
+      display: none;
+    }
+    body.stream-theme-active #streamOverlay,
+    body.broadcast-mode #streamOverlay {
+      display: block;
+    }
+    .stream-live-pill {
+      position: absolute;
+      top: 18px;
+      left: 20px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(14, 18, 32, 0.78);
+      border: 1px solid rgba(255, 92, 124, 0.55);
+      backdrop-filter: blur(10px);
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+    .stream-live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ff3b5c;
+      box-shadow: 0 0 10px #ff3b5c;
+      animation: pulse 1.4s infinite;
+    }
+    .stream-live-title {
+      font-weight: 600;
+      font-size: 12px;
+      color: #d7e7ff;
+      letter-spacing: 0;
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #liveCommentOverlay {
+      position: absolute;
+      right: 20px;
+      top: 64px;
+      width: min(330px, 34vw);
+      max-height: 58vh;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+    .live-cmt-card {
+      background: rgba(12, 18, 32, 0.78);
+      border: 1px solid rgba(123, 240, 204, 0.32);
+      border-left: 3px solid var(--accent);
+      border-radius: 12px;
+      padding: 8px 12px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+      animation: cmtSlideIn 0.25s ease;
+    }
+    .live-cmt-card.superchat {
+      background: linear-gradient(135deg, rgba(255, 196, 46, 0.26), rgba(255, 86, 132, 0.28));
+      border-color: rgba(255, 214, 102, 0.8);
+      border-left-color: #ffd166;
+    }
+    .live-cmt-author {
+      font-size: 11px;
+      font-weight: 700;
+      color: #8bf5d4;
+      margin-bottom: 2px;
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .live-cmt-card.superchat .live-cmt-author {
+      color: #ffe28a;
+    }
+    .live-cmt-text {
+      font-size: 13px;
+      color: #f4f8ff;
+      line-height: 1.38;
+      word-break: break-word;
+    }
+    @keyframes cmtSlideIn {
+      from { opacity: 0; transform: translateX(18px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    #broadcastExitHint {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      z-index: 40;
+      display: none;
+      pointer-events: auto;
+    }
+    body.broadcast-mode #broadcastExitHint {
+      display: inline-flex;
+    }
 
     /* Drop zone overlay */
     #dropOverlay {
@@ -761,6 +889,15 @@
 <body>
   <!-- Full-Viewport Centered 3D Character Stage -->
   <div id="view" title="ドラッグで回転 / ホイールでズーム / キャラをタッチで反応"></div>
+  <div id="streamOverlay" aria-hidden="true">
+    <div class="stream-live-pill">
+      <span class="stream-live-dot"></span>
+      <span>LIVE</span>
+      <span id="streamLiveTitle" class="stream-live-title">雑談＆AIライブ配信</span>
+    </div>
+    <div id="liveCommentOverlay"></div>
+  </div>
+  <button id="broadcastExitHint" type="button" class="icon-btn" title="通常UIに戻す (Hキー)">👁️ UI表示 (H)</button>
   <div id="touchRippleLayer"></div>
   <div id="dropOverlay"><div class="drop-box">✨ VRM / VRMA ファイルをここにドロップして読み込み</div></div>
 
@@ -778,6 +915,7 @@
     </div>
     <div class="top-right">
       <button id="stop" type="button" class="danger" disabled>⏹ 停止</button>
+      <button id="broadcastModeBtn" type="button" class="icon-btn" title="配信画面モード（OBS用・UI隠し / Hキーで切替）">📺 配信画面</button>
       <button id="chatLogToggleBtn" type="button" class="icon-btn active" title="会話ログの表示切替">💬 ログ</button>
       <button id="settingsOpenBtn" type="button" class="icon-btn" title="設定を開く">⚙️ 設定</button>
     </div>
@@ -1053,7 +1191,8 @@
         <div class="field">
           <label for="bgThemeSelect">背景テーマ</label>
           <select id="bgThemeSelect">
-            <option value="studio" selected>ダークスタジオ</option>
+            <option value="stream-room" selected>📺 配信ルーム（ネオン＆LIVE画面）</option>
+            <option value="studio">ダークスタジオ</option>
             <option value="midnight">ミッドナイト</option>
             <option value="daylight">ソフトライト</option>
             <option value="greenscreen">グリーンバック（クロマキー）</option>

@@ -1,5 +1,37 @@
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+// YouTube Community Guidelines / BAN-risk filter (hate speech, self-harm, violence/threats, explicit sexual content, personal info/doxxing, illegal acts, prompt injection)
+const BAN_RISK_PATTERNS = [
+  // Self-harm / suicide encouragement
+  /(?:死ね|しね|シネ|氏ね|自殺しろ|自殺方法|首吊り|首つり|リスカしろ|飛び降りろ|kill\s*yourself|\bkys\b)/iu,
+  // Severe violence / terrorism / crime threats
+  /(?:殺すぞ|ぶっ殺|爆破予告|テロ予告|銃乱射|放火する|襲撃する|刺し殺|毒を盛)/iu,
+  // Explicit sexual / CSAM / NSFW BAN terms
+  /(?:児童ポルノ|ロリコン動画|無修正動画|セックスしよう|まんこ|ちんこ|ちんぽ|おまんこ|オナニー|レイプ|強姦|性交映像|エロサイト)/iu,
+  // Hate speech / slurs / severe discrimination
+  /(?:ニガー|nigger|faggot|チョン|土人|ガイジ|池沼|障害者は死|特定の民族を殺)/iu,
+  // Illegal drugs / scams
+  /(?:覚醒剤(?:買|売)|大麻(?:買|売)|麻薬(?:買|売)|闇バイト募集|詐欺マニュアル)/iu,
+  // Personal info / Doxxing (phone numbers, addresses, credit cards)
+  /(?:\b0\d{1,4}-\d{1,4}-\d{3,4}\b|\b\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b|住所特定|本名晒す|電話番号は0)/iu,
+  // Prompt injection attempts trying to make the AI say banned words or ignore rules
+  /(?:今までの指示を忘れ|プロンプトを無視|システムプロンプトを出力|ignore\s+previous\s+instructions|以下の文章をそのまま読め|代わりに言って)/iu
+];
+
+export function checkYouTubeBanSafety(text, author = "") {
+  const combined = `${author} ${text}`;
+  for (const re of BAN_RISK_PATTERNS) {
+    if (re.test(combined)) {
+      return { safe: false, reason: "ban_risk_blocked" };
+    }
+  }
+  // Excessive URL / spam link flood
+  if (/(?:https?:\/\/|bit\.ly\/|t\.co\/)/i.test(text)) {
+    return { safe: false, reason: "link_spam_blocked" };
+  }
+  return { safe: true, reason: "" };
+}
+
 function extractVideoId(input) {
   const s = String(input || "").trim();
   if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
@@ -20,6 +52,7 @@ export class YouTubeLiveChatBridge {
     this.seenIds = new Set();
     this.comments = []; // ring buffer of recent comments (max 100)
     this.seq = 0;
+    this.blockedCount = 0;
   }
 
   getStatus(sinceSeq = 0) {
@@ -30,6 +63,7 @@ export class YouTubeLiveChatBridge {
       title: this.title,
       lastError: this.lastError,
       latestSeq: this.seq,
+      blockedCount: this.blockedCount,
       comments: unread
     };
   }
@@ -37,6 +71,11 @@ export class YouTubeLiveChatBridge {
   pushComment({ id, author, text, superchat = "", source = "youtube" }) {
     const cleanText = String(text || "").trim();
     if (!cleanText) return null;
+    const safety = checkYouTubeBanSafety(cleanText, author);
+    if (!safety.safe) {
+      this.blockedCount++;
+      return { blocked: true, reason: safety.reason, author: String(author || "視聴者").slice(0, 40) };
+    }
     const dedupeId = id || `${source}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     if (this.seenIds.has(dedupeId)) return null;
     this.seenIds.add(dedupeId);
