@@ -1,0 +1,10 @@
+{
+  "name": "VRM AI Studio",
+  "short_name": "VRM Studio",
+  "description": "3D VRM Autonomous Character with Human-Like Weighted Memory & Gemini API",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b101b",
+  "theme_color": "#0b101b"
+}

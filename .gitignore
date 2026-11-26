@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.codex-wake-run/
+.env
+.env.*
+!.env.example
+data/tts-cache/
+data/camera_latest.jpg
+data/character_memory.json
+*.bak
+.DS_Store

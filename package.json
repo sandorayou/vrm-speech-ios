@@ -1,0 +1,1 @@
+{"name":"vrm-speech","private":true,"type":"module","scripts":{"dev":"vite --host 127.0.0.1","build":"node scripts/build.mjs"},"dependencies":{"@pixiv/three-vrm":"3.4.5","@pixiv/three-vrm-animation":"^3.4.5","three":"0.180.0"},"devDependencies":{"vite":"7.2.2"}}

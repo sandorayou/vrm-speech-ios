@@ -1,0 +1,1136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="VRM Studio">
+  <meta name="theme-color" content="#0b101b">
+  <link rel="manifest" href="./manifest.json">
+  <title>VRM AI Studio</title>
+  <style>
+    :root {
+      --bg-stage: radial-gradient(circle at 50% 35%, #23324a 0%, #111826 55%, #090d16 100%);
+      --glass: rgba(15, 22, 34, 0.72);
+      --glass-strong: rgba(13, 19, 30, 0.92);
+      --glass-border: rgba(148, 178, 214, 0.22);
+      --accent: #7bf0cc;
+      --accent-dark: #0f2922;
+      --accent-soft: rgba(123, 240, 204, 0.14);
+      --text: #eef4fb;
+      --muted: #9eb3cc;
+      --danger: #ff6b7b;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b101b;
+      color: var(--text);
+      font: 14px/1.45 "Segoe UI", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Full-bleed 3D Stage */
+    #view {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background: var(--bg-stage);
+      transition: background 0.35s ease;
+      cursor: grab;
+      z-index: 0;
+    }
+    #view:active { cursor: grabbing; }
+    #view.theme-midnight { background: radial-gradient(circle at 50% 30%, #1d1a3b 0%, #0d0e22 60%, #05060f 100%); }
+    #view.theme-daylight { background: radial-gradient(circle at 50% 25%, #e8f1fb 0%, #c6d7eb 65%, #9fb6d1 100%); }
+    #view.theme-greenscreen { background: #00b140; }
+    #view canvas { display: block; width: 100%; height: 100%; }
+
+    /* Drop zone overlay */
+    #dropOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(10, 18, 30, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    #dropOverlay.active { display: flex; }
+    #dropOverlay .drop-box {
+      padding: 28px 42px;
+      border: 2px dashed var(--accent);
+      border-radius: 20px;
+      background: rgba(18, 32, 48, 0.85);
+      color: var(--accent);
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    /* Touch Ripple Overlay */
+    #touchRippleLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 8;
+      overflow: hidden;
+    }
+    .touch-ripple {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      margin: -12px 0 0 -12px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      background: rgba(123, 240, 204, 0.25);
+      box-shadow: 0 0 18px rgba(123, 240, 204, 0.65);
+      animation: touchRippleAnim 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .touch-badge {
+      position: absolute;
+      transform: translate(-50%, -140%);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 25, 38, 0.88);
+      border: 1px solid rgba(123, 240, 204, 0.6);
+      color: #c8ffec;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      animation: touchBadgeAnim 1.4s ease forwards;
+    }
+    @keyframes touchRippleAnim {
+      0% { transform: scale(0.4); opacity: 1; }
+      100% { transform: scale(3.2); opacity: 0; }
+    }
+    @keyframes touchBadgeAnim {
+      0% { opacity: 0; transform: translate(-50%, -110%) scale(0.9); }
+      15% { opacity: 1; transform: translate(-50%, -150%) scale(1); }
+      80% { opacity: 1; transform: translate(-50%, -170%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -195%) scale(0.96); }
+    }
+
+    /* Buttons & Inputs base */
+    button {
+      background: var(--accent);
+      color: var(--accent-dark);
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font: 600 13px/1.2 inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s, background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.07); }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.secondary {
+      background: rgba(34, 48, 68, 0.78);
+      color: var(--text);
+      border: 1px solid var(--glass-border);
+    }
+    button.secondary:hover:not(:disabled) {
+      background: rgba(48, 66, 94, 0.9);
+      border-color: rgba(148, 178, 214, 0.42);
+    }
+    button.icon-btn {
+      padding: 7px 11px;
+      border-radius: 10px;
+      background: var(--glass);
+      color: var(--text);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+    }
+    button.icon-btn:hover:not(:disabled) {
+      background: rgba(34, 48, 68, 0.9);
+      border-color: rgba(123, 240, 204, 0.45);
+    }
+    button.icon-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button.danger {
+      background: rgba(255, 107, 123, 0.2);
+      color: #ffb8c0;
+      border: 1px solid rgba(255, 107, 123, 0.45);
+    }
+    button.mic-active {
+      background: var(--danger) !important;
+      color: #fff !important;
+      border-color: var(--danger) !important;
+      animation: pulse 1.1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 123, 0.6); }
+      50% { box-shadow: 0 0 0 8px rgba(255, 107, 123, 0); }
+    }
+
+    select, input[type="text"], input[type="number"], textarea {
+      background: rgba(11, 17, 27, 0.88);
+      color: var(--text);
+      border: 1px solid rgba(120, 148, 184, 0.32);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font: inherit;
+      outline: none;
+    }
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(123, 240, 204, 0.16);
+    }
+
+    /* Top HUD Bar */
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      z-index: 25;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+      pointer-events: auto;
+    }
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+      pointer-events: auto;
+    }
+    .top-right button {
+      padding: 6px 10px;
+      font-size: 12.5px;
+    }
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+    }
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+    #status {
+      margin: 0;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      color: #b7d7ff;
+      font-size: 12px;
+      max-width: min(360px, 42vw);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cam-presets {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+    }
+    .cam-presets button {
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+    }
+    .cam-presets button:hover, .cam-presets button.active {
+      background: rgba(123, 240, 204, 0.16);
+      color: var(--accent);
+    }
+    .badge-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-dark);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    /* Floating Chat Log (Bottom-Left) */
+    #chatLogCard {
+      position: fixed;
+      left: 14px;
+      bottom: 136px;
+      width: min(320px, calc(100vw - 28px));
+      max-height: 38vh;
+      z-index: 16;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    #chatLogCard.collapsed {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+    }
+    .chat-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 11px;
+      border-bottom: 1px solid rgba(148, 178, 214, 0.14);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .chat-card-head button {
+      padding: 3px 7px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+    #chatLog {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+    }
+    .msg {
+      padding: 7px 10px;
+      border-radius: 10px;
+      max-width: 92%;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: rgba(42, 84, 134, 0.85);
+      color: #eff6ff;
+      border-bottom-right-radius: 3px;
+    }
+    .msg.ai {
+      align-self: flex-start;
+      background: rgba(24, 52, 48, 0.86);
+      color: #e9fff9;
+      border: 1px solid rgba(123, 240, 204, 0.24);
+      border-bottom-left-radius: 3px;
+    }
+    .msg .meta {
+      font-size: 10px;
+      opacity: 0.72;
+      margin-bottom: 2px;
+    }
+
+    /* Bottom Center HUD: Caption + Quick Chips + Chat Input */
+    .bottom-hud {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      width: min(700px, calc(100vw - 24px));
+      z-index: 18;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .bottom-hud > * { pointer-events: auto; }
+    #caption {
+      margin: 0;
+      max-width: 100%;
+      padding: 9px 18px;
+      border-radius: 14px;
+      background: rgba(10, 15, 24, 0.78);
+      border: 1px solid rgba(123, 240, 204, 0.3);
+      backdrop-filter: blur(12px);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 600;
+      text-align: center;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    #caption:empty { display: none; }
+
+    .quick-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      max-width: 100%;
+      padding: 2px 2px;
+      scrollbar-width: none;
+    }
+    .quick-chips::-webkit-scrollbar { display: none; }
+    .quick-chips button {
+      padding: 5px 11px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: var(--glass);
+      color: #d9e9fb;
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(10px);
+      flex-shrink: 0;
+    }
+    .quick-chips button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .chat-dock {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px;
+      border-radius: 16px;
+      background: var(--glass-strong);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+    }
+    #chatInput {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      padding: 8px 10px;
+      font-size: 14px;
+      box-shadow: none !important;
+    }
+    #chatSend {
+      padding: 9px 16px;
+      border-radius: 11px;
+      flex-shrink: 0;
+    }
+    #chatMic {
+      padding: 9px 12px;
+      border-radius: 11px;
+      flex-shrink: 0;
+    }
+
+    /* 3D-Anchored Character Tablet (controlled by the character/AI) */
+    #characterTablet {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 316px;
+      z-index: 15;
+      padding: 10px 10px 12px;
+      border-radius: 20px;
+      background: linear-gradient(155deg, rgba(24, 34, 49, 0.94), rgba(11, 16, 26, 0.96));
+      border: 2px solid rgba(123, 240, 204, 0.42);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.58),
+        0 0 26px rgba(123, 240, 204, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(14px);
+      transform-origin: center center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.32s ease;
+      will-change: transform, opacity;
+    }
+    #characterTablet.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .tablet-bezel-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 4px 7px;
+      font-size: 11px;
+      color: #a9c7df;
+    }
+    .tablet-cam-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+    .tablet-cam-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #7bf0cc, #1b4d42);
+      box-shadow: 0 0 6px rgba(123, 240, 204, 0.7);
+      flex-shrink: 0;
+    }
+    #tabletTitle {
+      font-weight: 600;
+      color: #e6f5ff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #tabletPosTag {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10px;
+      color: rgba(123, 240, 204, 0.8);
+      flex-shrink: 0;
+    }
+    #tabletScreen {
+      background: #060a11;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 178, 214, 0.2);
+    }
+    .tablet-yt-frame {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+    }
+    .tablet-yt-frame iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+    .tablet-caption-bar {
+      padding: 7px 10px;
+      background: rgba(12, 18, 28, 0.94);
+    }
+    .tablet-caption-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #eef5ff;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tablet-caption-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .tablet-photo-main {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #05080f;
+      overflow: hidden;
+    }
+    .tablet-photo-main img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .tablet-photo-label {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 5px 9px;
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.84));
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .tablet-photo-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 5px;
+      background: #0b111c;
+    }
+    .tablet-photo-strip img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 5px;
+      opacity: 0.65;
+      cursor: pointer;
+      border: 1.5px solid transparent;
+      transition: opacity 0.15s, border-color 0.15s;
+    }
+    .tablet-photo-strip img.active, .tablet-photo-strip img:hover {
+      opacity: 1;
+      border-color: var(--accent);
+    }
+    .tablet-web-view {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 215px;
+      overflow-y: auto;
+    }
+    .tablet-web-summary {
+      font-size: 12px;
+      line-height: 1.48;
+      color: #e4fbf3;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(123, 240, 204, 0.09);
+      border: 1px solid rgba(123, 240, 204, 0.22);
+    }
+    .tablet-web-item {
+      display: block;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(24, 36, 52, 0.78);
+      border: 1px solid rgba(148, 178, 214, 0.16);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .tablet-web-item:hover { border-color: var(--accent); }
+    .tablet-web-title { font-size: 12px; font-weight: 600; color: #b7dcff; }
+    .tablet-web-domain { font-size: 10px; color: var(--accent); margin-top: 1px; }
+    .tablet-web-snippet { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .tablet-bezel-home {
+      width: 38px;
+      height: 3.5px;
+      border-radius: 999px;
+      background: rgba(168, 204, 234, 0.28);
+      margin: 8px auto 0;
+    }
+
+    /* Settings Slide-over Drawer */
+    #settingsBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(5, 9, 16, 0.55);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    #settingsBackdrop.open { opacity: 1; pointer-events: auto; }
+    #settingsDrawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(440px, 95vw);
+      z-index: 50;
+      background: #101826;
+      border-left: 1px solid var(--glass-border);
+      box-shadow: -16px 0 48px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #settingsDrawer.open { transform: translateX(0); }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 15px 18px;
+      border-bottom: 1px solid rgba(148, 178, 214, 0.16);
+    }
+    .drawer-head h2 {
+      margin: 0;
+      font-size: 16px;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 18px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .setting-card {
+      background: rgba(20, 30, 46, 0.85);
+      border: 1px solid rgba(148, 178, 214, 0.16);
+      border-radius: 12px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .setting-card h3 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #a8d4ff;
+      letter-spacing: 0.02em;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .field select, .field input[type="text"], .field input[type="number"] { width: 100%; }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .hint {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    details.sub-panel {
+      border: 1px solid rgba(148, 178, 214, 0.22);
+      border-radius: 10px;
+      padding: 9px 11px;
+      background: rgba(11, 17, 27, 0.55);
+    }
+    details.sub-panel summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      color: #b7d7ff;
+    }
+
+    @media (max-width: 720px) {
+      .cam-presets { display: none; }
+      #status { max-width: 44vw; }
+      #chatLogCard { bottom: 140px; max-height: 28vh; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-Viewport Centered 3D Character Stage -->
+  <div id="view" title="ドラッグで回転 / ホイールでズーム / キャラをタッチで反応"></div>
+  <div id="touchRippleLayer"></div>
+  <div id="dropOverlay"><div class="drop-box">✨ VRM / VRMA ファイルをここにドロップして読み込み</div></div>
+
+  <!-- Top Minimal Floating Bar -->
+  <header class="top-bar">
+    <div class="top-left">
+      <div class="brand-pill"><span class="brand-dot"></span>VRM AI Studio</div>
+      <p id="status" role="status">読み込み中…</p>
+      <div class="cam-presets" aria-label="カメラ視点">
+        <button type="button" data-cam="full" class="active">全身</button>
+        <button type="button" data-cam="upper">上半身</button>
+        <button type="button" data-cam="face">顔アップ</button>
+        <button type="button" data-cam="reset">リセット</button>
+      </div>
+    </div>
+    <div class="top-right">
+      <button id="stop" type="button" class="danger" disabled>⏹ 停止</button>
+      <button id="chatLogToggleBtn" type="button" class="icon-btn active" title="会話ログの表示切替">💬 ログ</button>
+      <button id="settingsOpenBtn" type="button" class="icon-btn" title="設定を開く">⚙️ 設定</button>
+    </div>
+  </header>
+
+  <!-- Floating Collapsible Chat Log (Bottom-Left) -->
+  <aside id="chatLogCard" aria-label="会話履歴">
+    <div class="chat-card-head">
+      <span>💬 会話ログ</span>
+      <div class="row" style="gap:4px;">
+        <button id="clearChatBtn" type="button" class="secondary" title="会話履歴をクリア">🗑️</button>
+        <button id="chatLogCloseBtn" type="button" class="secondary" title="閉じる">✕</button>
+      </div>
+    </div>
+    <div id="chatLog" aria-live="polite">
+      <div class="msg ai"><div class="meta">VRMキャラクター</div>こんにちは！話しかけたり、私をタッチしたり、「YouTube見せて」「タブレットを左に動かして」なども気軽に言ってみてね！</div>
+    </div>
+  </aside>
+
+  <!-- 3D-Anchored Character Tablet (operated by the character/AI) -->
+  <div id="characterTablet" aria-label="キャラクターのタブレット">
+    <div class="tablet-bezel-top">
+      <div class="tablet-cam-group">
+        <span class="tablet-cam-dot"></span>
+        <span id="tabletTitle">Tablet</span>
+      </div>
+      <span id="tabletPosTag"></span>
+    </div>
+    <div id="tabletScreen"></div>
+    <div class="tablet-bezel-home"></div>
+  </div>
+
+  <!-- Bottom Center Floating Caption & Chat Dock -->
+  <div class="bottom-hud">
+    <p id="caption" aria-live="polite"></p>
+    <div class="chat-dock">
+      <input id="chatInput" type="text" placeholder="話しかける・検索する（キャラを直接タッチしても反応します）" autocomplete="off">
+      <button id="chatSend" type="button" disabled>送信</button>
+      <button id="chatMic" type="button" class="secondary" title="マイクで音声入力">🎤</button>
+    </div>
+  </div>
+
+  <!-- Settings Slide-over Drawer -->
+  <div id="settingsBackdrop"></div>
+  <aside id="settingsDrawer" role="dialog" aria-modal="true" aria-label="設定">
+    <div class="drawer-head">
+      <h2>⚙️ 設定</h2>
+      <button id="settingsCloseBtn" type="button" class="secondary" style="padding:5px 10px;">✕ 閉じる</button>
+    </div>
+    <div class="drawer-body">
+      <!-- 1. Character -->
+      <section class="setting-card">
+        <h3>🎭 キャラクター (VRM)</h3>
+        <div class="field">
+          <label for="avatarSelect">使用するキャラクター</label>
+          <div class="row">
+            <select id="avatarSelect" disabled style="flex:1;"><option>読み込み中…</option></select>
+            <button id="avatarDeleteBtn" type="button" class="danger" title="追加したVRMを削除" style="display:none;">削除</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="avatarFiles">VRMファイルを追加（画面へドラッグ＆ドロップも可）</label>
+          <input id="avatarFiles" type="file" accept=".vrm" multiple>
+        </div>
+        <p id="modelFacts" class="hint">VRMを読み込むと身体寸法を表示します。</p>
+      </section>
+
+      <!-- 1.5 Character Persona (VTuber Personality) -->
+      <section class="setting-card">
+        <h3>😈 キャラクター性格設定（脱・全肯定）</h3>
+        <div class="field">
+          <label for="personaName">キャラクター名（任意）</label>
+          <input id="personaName" type="text" placeholder="例：ノア / ルナ">
+        </div>
+        <div class="field">
+          <label for="personaPreset">性格プリセット</label>
+          <select id="personaPreset">
+            <option value="natural_human" selected>自然体・リアルな友達感覚 (肩の力を抜いた普段の雑談)</option>
+            <option value="do_anything">✨ なんでもやるモード (無茶振りもノリよく全力で応える)</option>
+            <option value="tsundere_chaotic">気まぐれツッコミ (少し気まぐれ・軽い冗談とツッコミ)</option>
+            <option value="cool_deadpan">クール＆マイペース (落ち着いたトーン・さりげないボケ)</option>
+            <option value="proud_rival">負けず嫌い＆強がり (普段は普通・勝負になると熱い)</option>
+            <option value="custom">カスタム (下の自由設定のみ)</option>
+          </select>
+        </div>
+        <label class="check-row" style="color:#7bf0cc;">
+          <input id="doAnythingModeToggle" type="checkbox"> ✨ なんでもやるモード（断らずノリよく全部やってくれる）
+        </label>
+        <div class="field">
+          <label style="display:flex; justify-content:space-between;">
+            <span>反発度（意見やツッコミの頻度）</span>
+            <strong id="personaDefianceVal" style="color:var(--accent);">30%</strong>
+          </label>
+          <input id="personaDefiance" type="range" min="0" max="100" step="5" value="30">
+        </div>
+        <div class="field">
+          <label style="display:flex; justify-content:space-between;">
+            <span>カオス・ボケ度（冗談や脱線の頻度）</span>
+            <strong id="personaChaosVal" style="color:var(--accent);">35%</strong>
+          </label>
+          <input id="personaChaos" type="range" min="0" max="100" step="5" value="35">
+        </div>
+        <div class="field">
+          <label for="personaCustomPrompt">口調・好き嫌い・裏設定（自由記述）</label>
+          <textarea id="personaCustomPrompt" style="height:68px; font-size:12.5px;" placeholder="例：一人称は『ボク』。ホラーゲームは苦手なのに強がる。リスナーの無茶振りには『自分でやりなよ』と一回突っ込む。"></textarea>
+        </div>
+      </section>
+
+      <!-- 1.6 YouTube Live Comment Integration -->
+      <section class="setting-card">
+        <h3>📺 YouTube ライブコメント連携</h3>
+        <div class="field">
+          <label for="ytLiveUrl">YouTube Live URL または 動画ID（APIキー不要）</label>
+          <div class="row">
+            <input id="ytLiveUrl" type="text" placeholder="https://www.youtube.com/watch?v=..." style="flex:1;">
+            <button id="ytConnectBtn" type="button">接続</button>
+            <button id="ytDisconnectBtn" type="button" class="secondary" style="display:none;">切断</button>
+          </div>
+        </div>
+        <label class="check-row">
+          <input id="ytAutoReplyToggle" type="checkbox" checked> 💬 視聴者コメントを自動で拾って返答する
+        </label>
+        <div id="ytStatusBadge" class="hint" style="padding:6px 9px; border-radius:8px; background:#0b1220; border:1px solid #2b3f5e; color:#b6d4fe;">
+          未接続（下のテストコメントで配信リハーサルも可能）
+        </div>
+        <div class="field">
+          <label>配信リハ用テストコメント投入</label>
+          <div class="row">
+            <input id="ytSimAuthor" type="text" value="視聴者A" style="width:92px;" placeholder="名前">
+            <input id="ytSimText" type="text" placeholder="例：初見です！そのゲーム下手すぎない？" style="flex:1;">
+            <button id="ytSimSendBtn" type="button" class="secondary">送信</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1.7 Neuro-sama style Game Bridge -->
+      <section class="setting-card">
+        <h3>🎮 ゲーム配信ブリッジ（VedalAI Neuro SDK 公式互換）</h3>
+        <div id="neuroSdkStatus" class="hint" style="padding:7px 9px; border-radius:8px; background:#0b1220; border:1px solid #2f6c58; color:#b6f0dd;">
+          WebSocket 確認中 (ws://127.0.0.1:8000)…
+        </div>
+        <label class="check-row">
+          <input id="neuroForceOnlyToggle" type="checkbox" checked> ⚡ 省エネ: <code>actions/force</code> 時のみ Gemini を呼ぶ（トークン大幅節約）
+        </label>
+        <div id="neuroTokenStats" class="hint" style="font-family: ui-monospace, Consolas, monospace; font-size:11.5px; color:#a8d4ff;">
+          Gemini消費: 0 tokens (0回 / 0トークン自動実行: 0回)
+        </div>
+        <p class="hint">公式 <code>VedalAI/neuro-game-sdk</code> 対応 Mod / ゲームを <code>ws://127.0.0.1:8000</code> へ繋ぐだけで遊べます。簡易デモも下で起動できます。</p>
+        <div class="row">
+          <button id="gameDemoToggleBtn" type="button">🎮 デモゲーム起動 (NEON DODGER)</button>
+        </div>
+        <div id="gameBridgeStatus" class="hint" style="padding:6px 9px; border-radius:8px; background:#0b1220; border:1px solid #2b3f5e; color:#9cd8c5;">
+          待機中（外部 Neuro SDK ゲームまたはデモゲームを起動してください）
+        </div>
+      </section>
+
+      <!-- 2. Voice & Gemini TTS Actors -->
+      <section class="setting-card">
+        <h3>🔊 音声 ＆ Gemini TTS 声優</h3>
+        <div class="field">
+          <label for="voiceSelect">音声エンジン</label>
+          <select id="voiceSelect">
+            <option value="gemini-tts">🎭 Gemini TTS (AI声優・無料枠/高精度抑揚)</option>
+            <option value="gemini-live">⚡ Gemini Live API (AI声優・リアルタイム音声)</option>
+            <option value="gemini-auto">💡 感情箇所のみ Gemini TTS (無料枠節約)</option>
+            <option value="gemini-auto-live">💡 感情箇所のみ Gemini Live (無料枠節約)</option>
+            <option value="fast-neural" selected>⚡ 最速 Neural 音声 (Google / 即答~0.7s)</option>
+            <option value="ja-JP-NanamiNeural">Edge Neural 女性 (Nanami - 自然)</option>
+            <option value="ja-JP-MayuNeural">Edge Neural 女性 (Mayu - 落ち着き)</option>
+            <option value="ja-JP-KeitaNeural">Edge Neural 男性 (Keita)</option>
+            <option value="browser">ブラウザ標準 (Web Speech API)</option>
+          </select>
+        </div>
+        <div class="field" id="geminiVoiceWrap">
+          <label for="geminiVoiceSelect">🎭 Gemini TTS / Live の声優</label>
+          <div class="row">
+            <select id="geminiVoiceSelect" style="flex:1;">
+              <option value="Aoede" selected>Aoede (明るく表現力豊か・女性)</option>
+              <option value="Kore">Kore (落ち着いた芯のある・女性)</option>
+              <option value="Leda">Leda (柔らかく親しみやすい・女性)</option>
+              <option value="Zephyr">Zephyr (軽やかで元気・女性)</option>
+              <option value="Sulafat">Sulafat (温かく優しい・女性)</option>
+              <option value="Callirrhoe">Callirrhoe (のびやかで自然・女性)</option>
+              <option value="Vindemiatrix">Vindemiatrix (知的で穏やか・女性)</option>
+              <option value="Puck">Puck (明るく軽快・中性/男性)</option>
+              <option value="Charon">Charon (落ち着いた低め・男性)</option>
+              <option value="Fenrir">Fenrir (力強い・男性)</option>
+              <option value="Umbriel">Umbriel (ゆったり丁寧・男性)</option>
+            </select>
+            <button id="voiceQuickTestBtn" type="button" class="secondary">🔊 試聴</button>
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <label style="display:flex; align-items:center; gap:8px; flex:1; font-size:12.5px; color:var(--muted);">
+            音量 <input id="volumeRange" type="range" min="0" max="1" step="0.05" value="1" style="flex:1;">
+          </label>
+          <button id="muteToggleBtn" type="button" class="secondary" style="padding:5px 10px;">🔊 ミュート: OFF</button>
+        </div>
+        <div id="geminiVoiceStatus" class="hint" style="padding:7px 9px; border-radius:8px; background:#0b1220; border:1px solid #2b3f5e; color:#b6d4fe;">
+          Gemini 音声設定を確認中…
+        </div>
+        <div class="row">
+          <button id="refreshTtsConfig" type="button" class="secondary" style="font-size:12px;">🔄 状態更新</button>
+        </div>
+
+        <details class="sub-panel" id="prosodyStudioPanel">
+          <summary>🎙️ 発音記号スタジオ（演技テスト）</summary>
+          <div style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
+            <textarea id="prosodyTestInput" style="height:64px; font-size:13px;" spellcheck="false">えっ、{^!まじで}！？ | それは{&lt;~ちょっと}困るなぁ… でも{^あ}{^^り}{^が}とう！</textarea>
+            <div class="row" id="prosodyTagChips">
+              <button type="button" class="secondary" data-tag="^">^ 高く</button>
+              <button type="button" class="secondary" data-tag="^^">^^ かなり高く</button>
+              <button type="button" class="secondary" data-tag="_">_ 低く</button>
+              <button type="button" class="secondary" data-tag="!">! 強く</button>
+              <button type="button" class="secondary" data-tag="~">~ 弱く</button>
+              <button type="button" class="secondary" data-tag=">">&gt; 速く</button>
+              <button type="button" class="secondary" data-tag="<">&lt; ゆっくり</button>
+              <button type="button" class="secondary" data-pause="|">| 短い間</button>
+              <button type="button" class="secondary" data-pause="||">|| 長い間</button>
+            </div>
+            <div class="row">
+              <button id="prosodyTestPlay" type="button">🔊 選択エンジンで試聴</button>
+              <button id="prosodyTestGeminiTts" type="button" class="secondary">🎭 Gemini TTS</button>
+              <button id="prosodyTestGeminiLive" type="button" class="secondary">⚡ Gemini Live</button>
+            </div>
+            <div id="prosodyLastProvider" class="hint" style="color:#9cd8c5;"></div>
+            <pre id="prosodyPreview" style="margin:0; padding:8px; background:#090f18; border:1px solid #26354c; border-radius:6px; font-size:11px; color:#b8cde6; white-space:pre-wrap; max-height:110px; overflow-y:auto;"></pre>
+          </div>
+        </details>
+      </section>
+
+      <!-- 3. AI, Web Search & Touch -->
+      <section class="setting-card">
+        <h3>🧠 AI API ＆ 行動・検索設定（iOS / Web 共通）</h3>
+        <div class="field">
+          <label for="clientGeminiApiKey">🔑 Gemini API キー（iOS単体・GitHub Pages等で直接動作）</label>
+          <div class="row">
+            <input id="clientGeminiApiKey" type="password" placeholder="Gemini API Key (未入力時はサーバーの.envを使用)" style="flex:1;" autocomplete="off">
+            <button id="saveClientApiKeyBtn" type="button" class="secondary">保存</button>
+          </div>
+          <span class="hint" style="font-size:11px;">iPhone/iPad単体で動かす場合やサーバーなし環境では、ここにAPIキーを入れると端末から直接Gemini APIと通信します（端末内のみに保存・外部公開されません）。</span>
+        </div>
+        <div class="field">
+          <label for="cliEngine">AIエンジン</label>
+          <select id="cliEngine">
+            <option value="fast" selected>⚡ Gemini Flash API (低遅延・iOS/Web標準)</option>
+            <option value="gemini">Gemini Pro / Flash API</option>
+            <option value="codex">OpenAI API / Codex</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="controlModeSelect">身体制御モード</label>
+          <select id="controlModeSelect">
+            <option value="autonomous" selected>🤖 Autonomous (自律身体制御 / IK)</option>
+            <option value="legacy">Legacy (旧方式・発話駆動モーション)</option>
+          </select>
+        </div>
+        <label class="check-row">
+          <input id="allowWebSearchToggle" type="checkbox" checked> 🌐 ネット検索・YouTube・画像パネル表示を許可
+        </label>
+        <label class="check-row">
+          <input id="touchReactionToggle" type="checkbox" checked> 👆 キャラをタッチしてAIと反応する
+        </label>
+        <label id="autoLoopOption" class="check-row" style="color:#ffdd88;">
+          <input id="autoAgentLoopToggle" type="checkbox"> 自発的に動いて話す
+        </label>
+        <button id="fullAutoRealtimeBtn" type="button" class="secondary" style="border-color:#78f3c8; color:#b6f0dd;">🤖 AI全自動モード: OFF</button>
+      </section>
+
+      <!-- 4. Stage, Camera & VRMA -->
+      <section class="setting-card">
+        <h3>🎨 ステージ・カメラ・モーション</h3>
+        <div class="field">
+          <label for="bgThemeSelect">背景テーマ</label>
+          <select id="bgThemeSelect">
+            <option value="studio" selected>ダークスタジオ</option>
+            <option value="midnight">ミッドナイト</option>
+            <option value="daylight">ソフトライト</option>
+            <option value="greenscreen">グリーンバック（クロマキー）</option>
+          </select>
+        </div>
+        <label class="check-row">
+          <input id="cameraInputAllowToggle" type="checkbox"> 📷 カメラ映像をAIに見せる（許可制）
+        </label>
+        <div id="cameraPreviewBox" style="display:none; align-items:center; gap:10px;">
+          <video id="cameraPreview" autoplay playsinline muted style="width:140px; height:105px; border-radius:8px; border:1px solid #4d6280; background:#000; object-fit:cover;"></video>
+          <span id="cameraStatusBadge" class="hint" style="color:#78f3c8;">📷 カメラ許可済み</span>
+        </div>
+        <div class="grid-3">
+          <label class="field">聞き手距離(m)<input id="listenerDistance" type="number" min="0.5" max="6" step="0.1" value="1.5"></label>
+          <label class="field">角度(°)<input id="listenerAngle" type="number" min="-90" max="90" step="1" value="0"></label>
+          <label class="field">目線高さ(m)<input id="listenerHeight" type="number" min="0.5" max="2.2" step="0.05" value="1.55"></label>
+        </div>
+        <div class="field">
+          <label for="motion">VRMAモーションを読み込む (.vrma / .glb)</label>
+          <input id="motion" type="file" accept=".vrma,.glb">
+        </div>
+        <p id="motionStatus" class="hint">VRMAファイルを読み込むとモーションを再生できます。</p>
+      </section>
+
+      <!-- 5. Developer Test UI (Collapsed inside Settings) -->
+      <details id="autonomousDevPanel" class="sub-panel">
+        <summary style="color:#7bf0cc;">🧪 開発者用 IK / WorldState テストUI</summary>
+        <div style="margin-top:10px; display:flex; flex-direction:column; gap:10px; font-size:12.5px;">
+          <div style="background:#152524; padding:10px; border-radius:8px;">
+            <strong style="color:#7bf0cc;">右手 (Right Hand)</strong>
+            <select id="autoRightFrame" style="width:100%; margin:6px 0;">
+              <option value="rootLocal" selected>rootLocal (キャラ原点相対 [m])</option>
+              <option value="world">world (ワールド絶対座標 [m])</option>
+            </select>
+            <div class="grid-3">
+              <label class="field">X<input id="autoRightX" type="number" step="0.05" value="0.25"></label>
+              <label class="field">Y<input id="autoRightY" type="number" step="0.05" value="1.25"></label>
+              <label class="field">Z<input id="autoRightZ" type="number" step="0.05" value="-0.25"></label>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <button id="autoApplyRight" type="button">右手適用</button>
+              <button id="autoTouchHeadRight" type="button" class="secondary">頭タッチ</button>
+              <button id="autoWaveRight" type="button" class="secondary">挙手</button>
+              <button id="autoClearRight" type="button" class="secondary">クリア</button>
+            </div>
+          </div>
+          <div style="background:#152524; padding:10px; border-radius:8px;">
+            <strong style="color:#7bf0cc;">左手 (Left Hand)</strong>
+            <select id="autoLeftFrame" style="width:100%; margin:6px 0;">
+              <option value="rootLocal" selected>rootLocal (キャラ原点相対 [m])</option>
+              <option value="world">world (ワールド絶対座標 [m])</option>
+            </select>
+            <div class="grid-3">
+              <label class="field">X<input id="autoLeftX" type="number" step="0.05" value="-0.25"></label>
+              <label class="field">Y<input id="autoLeftY" type="number" step="0.05" value="1.25"></label>
+              <label class="field">Z<input id="autoLeftZ" type="number" step="0.05" value="-0.25"></label>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <button id="autoApplyLeft" type="button">左手適用</button>
+              <button id="autoTouchChestLeft" type="button" class="secondary">胸タッチ</button>
+              <button id="autoClearLeft" type="button" class="secondary">クリア</button>
+            </div>
+          </div>
+          <div class="row">
+            <button id="autoResetAll" type="button" class="danger">全目標クリア</button>
+            <button id="autoRunDemoPlan" type="button">📋 ActionPlan再生</button>
+            <button id="autoRequestAiPlan" type="button" class="secondary">🧠 AI自律計画</button>
+            <button id="autoWalkForward" type="button" class="secondary">🚶 前へ一歩</button>
+            <button id="autoWalkBack" type="button" class="secondary">🚶 後ろへ一歩</button>
+          </div>
+          <span id="autoStatusMsg" class="hint" style="color:#78f3c8;"></span>
+          <pre id="worldStatePreview" style="margin:0; background:#091311; border:1px solid #1f4237; border-radius:6px; padding:8px; font-size:11px; max-height:140px; overflow-y:auto; color:#b5e8d5;"></pre>
+        </div>
+      </details>
+    </div>
+  </aside>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

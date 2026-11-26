@@ -1,0 +1,23 @@
+{
+  "appId": "com.vrmspeech.studio",
+  "appName": "VRM AI Studio",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "iosScheme": "capacitor",
+    "allowNavigation": [
+      "generativelanguage.googleapis.com",
+      "*.googleapis.com",
+      "*.wikipedia.org",
+      "*.wikimedia.org",
+      "*.youtube.com",
+      "*.ytimg.com"
+    ]
+  },
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "scrollEnabled": false,
+    "backgroundColor": "#0b101b"
+  }
+}
